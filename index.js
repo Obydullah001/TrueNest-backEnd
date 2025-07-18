@@ -1,0 +1,166 @@
+const express = require("express");
+const cors = require("cors");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+require("dotenv").config();
+
+const app = express();
+const port = process.env.PORT || 5000;
+
+// Middleware
+app.use(cors());
+app.use(express.json());
+
+const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.b6nzmpu.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+
+const client = new MongoClient(uri, {
+  serverApi: {
+    version: ServerApiVersion.v1,
+    strict: true,
+    deprecationErrors: true,
+  },
+});
+
+async function run() {
+  try {
+    await client.connect();
+    const db = client.db("propertyDB");
+    const propertyCollection = db.collection("properties");
+    const usersCollection = db.collection("users");
+
+    // Get all properties
+    app.get("/properties", async (req, res) => {
+      const result = await propertyCollection.find().toArray();
+      res.send(result);
+    });
+
+    // Create or update user
+    app.post("/users", async (req, res) => {
+      try {
+        const user = req.body;
+        const query = { email: user.email };
+
+        const existingUser = await usersCollection.findOne(query);
+
+        if (existingUser) {
+          await usersCollection.updateOne(query, {
+            $set: { lastLogin: new Date() },
+          });
+          return res
+            .status(200)
+            .send({ message: "User already exists. Last login updated." });
+        }
+
+        const newUser = {
+          ...user,
+          role: "user",
+          createdAt: new Date(),
+          lastLogin: new Date(),
+        };
+
+        const result = await usersCollection.insertOne(newUser);
+        res.status(201).send({ message: "New user created", result });
+      } catch (error) {
+        console.error("Error in POST /users:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+    // PATCH /users/role/:id
+    app.patch("/users/role/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { role } = req.body;
+        const filter = { _id: new ObjectId(id) };
+
+        const updateDoc = {
+          $set: { role },
+        };
+
+        const result = await usersCollection.updateOne(filter, updateDoc);
+        res.send({ message: `User role updated to ${role}`, result });
+      } catch (error) {
+        console.error("Error updating role:", error);
+        res.status(500).send({ error: "Internal server error" });
+      }
+    });
+
+    // get role by email 
+    // GET /users/role/:email
+app.get('/users/role/:email', async (req, res) => {
+  const { email } = req.params;
+  try {
+    const user = await usersCollection.findOne({ email });
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.json({ role: user.role });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+
+    // PATCH /users/fraud/:id
+    app.patch("/users/fraud/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const filter = { _id: new ObjectId(id) };
+
+        // Mark user as fraud
+        await usersCollection.updateOne(filter, { $set: { fraud: true } });
+
+        // Delete their properties
+        const deleteResult = await propertyCollection.deleteMany({
+          agentId: id,
+        });
+
+        res.send({
+          message: "Marked as fraud and properties deleted",
+          deletedCount: deleteResult.deletedCount,
+        });
+      } catch (error) {
+        console.error("Error marking fraud:", error);
+        res.status(500).send({ error: "Internal server error" });
+      }
+    });
+
+    // DELETE /users/:id
+    app.delete("/users/:id", async (req, res) => {
+      try {
+        const { id } = req.params;
+        const filter = { _id: new ObjectId(id) };
+
+        const result = await usersCollection.deleteOne(filter);
+        res.send({ message: "User deleted", result });
+      } catch (error) {
+        console.error("Error deleting user:", error);
+        res.status(500).send({ error: "Internal server error" });
+      }
+    });
+
+    // Get all users
+    app.get("/users", async (req, res) => {
+      const result = await usersCollection.find().toArray();
+      res.send(result);
+    });
+
+    // Ping MongoDB
+    await client.db("admin").command({ ping: 1 });
+    console.log("pinged your deployment , ✅ Connected to MongoDB!");
+  } finally {
+    // Don't close client to keep server running
+    // await client.close();
+  }
+}
+run().catch(console.dir);
+
+// Base route
+app.get("/", (req, res) => {
+  res.send("TrueNest Server is running");
+});
+
+app.listen(port, () => {
+  console.log(`🚀 Server nesting on port ${port}`);
+});
