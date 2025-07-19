@@ -33,6 +33,117 @@ async function run() {
       res.send(result);
     });
 
+   app.post("/properties", async (req, res) => {
+  try {
+    const property = req.body;
+
+    // Optional: Validate required fields
+    if (!property.title || !property.location || !property.image || !property.agentName || !property.agentEmail || !property.startingPrice || !property.endingPrice) {
+      return res.status(400).send({ error: "Missing required fields" });
+    }
+
+    property.createdAt = new Date();
+
+    const result = await propertyCollection.insertOne(property);
+    res.status(201).send({
+      message: "Property added successfully",
+      insertedId: result.insertedId,
+    });
+  } catch (error) {
+    console.error("Error adding property:", error);
+    res.status(500).send({ error: "Internal server error" });
+  }
+});
+
+// Get all properties added by a specific agent
+app.get('/properties/agent/:agentId', async (req, res) => {
+  try {
+    const { agentId } = req.params;
+    const result = await propertyCollection.find({ agentId }).toArray();
+    res.send(result);
+  } catch (err) {
+    res.status(500).send({ error: 'Server error fetching agent properties' });
+  }
+});
+
+// Update a property
+app.patch('/properties/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // ✅ Validate ID format
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).send({ error: 'Invalid property ID' });
+    }
+
+    const updateFields = req.body;
+
+    // ✅ Sanitize empty payload
+    if (Object.keys(updateFields).length === 0) {
+      return res.status(400).send({ error: 'No update fields provided' });
+    }
+
+    // ✅ Check if the property exists first
+    const existing = await propertyCollection.findOne({ _id: new ObjectId(id) });
+    if (!existing) {
+      return res.status(404).send({ error: 'Property not found' });
+    }
+
+    // ✅ Perform the update
+    const result = await propertyCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: updateFields }
+    );
+
+    res.send({
+      matchedCount: result.matchedCount,
+      modifiedCount: result.modifiedCount,
+      message:
+        result.modifiedCount > 0
+          ? 'Property updated successfully'
+          : 'No changes detected',
+    });
+  } catch (err) {
+    console.error('Error updating property:', err);
+    res.status(500).send({ error: 'Internal server error' });
+  }
+});
+
+
+app.get('/properties/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+
+    if (!ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid property ID' });
+    }
+
+    const property = await db.collection('properties').findOne({ _id: new ObjectId(id) });
+
+    if (!property) {
+      return res.status(404).json({ error: 'Property not found' });
+    }
+
+    res.json(property);
+  } catch (err) {
+    console.error('Error fetching property by ID:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Delete a property
+app.delete('/properties/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await propertyCollection.deleteOne({ _id: new ObjectId(id) });
+    res.send({ result });
+  } catch (err) {
+    res.status(500).send({ error: 'Server error deleting property' });
+  }
+});
+
+
+
     // Create or update user
     app.post("/users", async (req, res) => {
       try {
