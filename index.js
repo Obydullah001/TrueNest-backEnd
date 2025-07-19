@@ -27,6 +27,7 @@ async function run() {
     const propertyCollection = db.collection("properties");
     const usersCollection = db.collection("users");
     const reviewCollection = db.collection("reviews");
+    const wishListCollection = db.collection("wishList");
 
     // Get all properties
     app.get("/properties", async (req, res) => {
@@ -262,29 +263,106 @@ app.get('/users/role/:email', async (req, res) => {
     //post reviews of users 
 app.post("/reviews", async (req, res) => {
   try {
-    const review = req.body;
+    const { propertyId, reviewerEmail, reviewerName, comment, rating } = req.body;
 
-    // Basic validation
     if (
-      !review.propertyId ||
-      !review.reviewerEmail ||
-      !review.reviewerName ||
-      !review.comment ||
-      typeof review.rating !== "number"
+      !propertyId ||
+      !reviewerEmail ||
+      !reviewerName ||
+      !comment ||
+      typeof rating !== "number"
     ) {
-      return res.status(400).json({ error: "Missing or invalid review fields." });
+      return res.status(400).json({ error: "Missing or invalid fields." });
     }
 
-    review.propertyId = new ObjectId(review.propertyId); // Convert to ObjectId if needed
-    review.date = new Date();
+    const propertyObjId = new ObjectId(propertyId);
 
-    const result = await reviewCollection.insertOne(review);
+    // 🔍 Check if the user already reviewed this property
+    const existingReview = await reviewCollection.findOne({
+      propertyId: propertyObjId,
+      reviewerEmail,
+    });
+
+    if (existingReview) {
+      return res.status(409).json({ error: "You have already reviewed this property." });
+    }
+
+    const newReview = {
+      propertyId: propertyObjId,
+      reviewerEmail,
+      reviewerName,
+      comment,
+      rating,
+      date: new Date(),
+    };
+
+    const result = await reviewCollection.insertOne(newReview);
+
     res.status(201).json({ message: "Review added", insertedId: result.insertedId });
   } catch (err) {
-    console.error("Error adding review:", err);
+    console.error("Error posting review:", err);
     res.status(500).json({ error: "Internal server error" });
   }
 });
+
+// get reviews of the property specifically
+app.get("/reviews/:propertyId", async (req, res) => {
+  try {
+    const propertyId = req.params.propertyId;
+
+    if (!ObjectId.isValid(propertyId)) {
+      return res.status(400).json({ error: "Invalid property ID" });
+    }
+
+    const reviews = await reviewCollection
+      .find({ propertyId: new ObjectId(propertyId) })
+      .sort({ date: -1 }) // most recent first
+      .toArray();
+
+    res.json(reviews);
+  } catch (err) {
+    console.error("Error fetching reviews:", err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// wishList Related Apis
+app.post("/wishlist", async (req, res) => {
+  try {
+    const wishlist = req.body;
+
+    const exists = await wishListCollection.findOne({
+      userEmail: wishlist.userEmail,
+      propertyId: wishlist.propertyId
+    });
+
+    if (exists) {
+      return res.status(400).send({ message: "Already wishlisted" });
+    }
+
+    const result = await wishListCollection.insertOne(wishlist);
+    res.send(result);
+  } catch (err) {
+    res.status(500).send(err.message);
+  }
+});
+
+
+app.get("/wishlist/:email", async (req, res) => {
+  const email = req.params.email;
+  const result = await wishListCollection.find({ userEmail: email }).toArray();
+  res.send(result);
+});
+
+app.delete("/wishlist/:id", async (req, res) => {
+  const id = req.params.id;
+  const result = await wishListCollection.deleteOne({ _id: new ObjectId(id) });
+  res.send(result);
+});
+
+
+
+
 
     // Ping MongoDB
     await client.db("admin").command({ ping: 1 });
