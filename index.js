@@ -360,6 +360,31 @@ app.delete("/wishlist/:id", async (req, res) => {
   res.send(result);
 });
 
+//make Offer Route
+
+app.post("/offers", async (req, res) => {
+  try {
+    const offer = req.body;
+
+    if (!offer.propertyId || !offer.offerAmount || !offer.buyerEmail) {
+      return res.status(400).send({ message: "Missing required fields." });
+    }
+
+    // Save to offers collection
+    const result = await db.collection("offers").insertOne({
+      ...offer,
+      status: "pending", // default status
+      createdAt: new Date(),
+    });
+
+    res.send(result);
+  } catch (error) {
+    console.error("Error adding offer:", error);
+    res.status(500).send({ message: "Internal server error." });
+  }
+});
+
+
 
 
 
