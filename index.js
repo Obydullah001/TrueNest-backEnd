@@ -26,6 +26,7 @@ async function run() {
     const db = client.db("propertyDB");
     const propertyCollection = db.collection("properties");
     const usersCollection = db.collection("users");
+    const reviewCollection = db.collection("reviews");
 
     // Get all properties
     app.get("/properties", async (req, res) => {
@@ -256,6 +257,34 @@ app.get('/users/role/:email', async (req, res) => {
       const result = await usersCollection.find().toArray();
       res.send(result);
     });
+
+
+    //post reviews of users 
+app.post("/reviews", async (req, res) => {
+  try {
+    const review = req.body;
+
+    // Basic validation
+    if (
+      !review.propertyId ||
+      !review.reviewerEmail ||
+      !review.reviewerName ||
+      !review.comment ||
+      typeof review.rating !== "number"
+    ) {
+      return res.status(400).json({ error: "Missing or invalid review fields." });
+    }
+
+    review.propertyId = new ObjectId(review.propertyId); // Convert to ObjectId if needed
+    review.date = new Date();
+
+    const result = await reviewCollection.insertOne(review);
+    res.status(201).json({ message: "Review added", insertedId: result.insertedId });
+  } catch (err) {
+    console.error("Error adding review:", err);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
 
     // Ping MongoDB
     await client.db("admin").command({ ping: 1 });
