@@ -28,6 +28,7 @@ async function run() {
     const usersCollection = db.collection("users");
     const reviewCollection = db.collection("reviews");
     const wishListCollection = db.collection("wishList");
+    const offersCollection = db.collection("offers");
 
     // Get all properties
     app.get("/properties", async (req, res) => {
@@ -371,7 +372,7 @@ app.post("/offers", async (req, res) => {
     }
 
     // Save to offers collection
-    const result = await db.collection("offers").insertOne({
+    const result = await offersCollection.insertOne({
       ...offer,
       status: "pending", // default status
       createdAt: new Date(),
@@ -383,6 +384,36 @@ app.post("/offers", async (req, res) => {
     res.status(500).send({ message: "Internal server error." });
   }
 });
+
+app.get('/offers/buyer/:email', async (req, res) => {
+  try {
+    const email = req.params.email;
+    const offers = await offersCollection.find({ buyerEmail: email }).toArray();
+    res.json(offers);
+  } catch (err) {
+    console.error('Error fetching buyer offers:', err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+//update id when transaction is bought
+app.patch('/offers/payment/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { transactionId } = req.body;
+
+    const result = await offersCollection.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { status: 'bought', transactionId } }
+    );
+
+    res.json({ success: result.modifiedCount > 0 });
+  } catch (err) {
+    console.error('Error updating payment:', err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
 
 
 
