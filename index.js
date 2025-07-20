@@ -436,6 +436,23 @@ app.get('/offers/agent/:email', async(req, res) => {
   }
 })
 
+// Update single offer status (accept or reject)
+app.patch('/offers/:id', async (req, res) => {
+  const { id } = req.params;
+  const { status } = req.body;
+
+  if (!['accepted', 'rejected'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid status' });
+  }
+
+  const result = await offersCollection.updateOne(
+    { _id: new ObjectId(id) },
+    { $set: { status } }
+  );
+
+  res.send(result);
+});
+
 //update id when transaction is bought
 app.patch('/offers/payment/:id', async (req, res) => {
   try {
