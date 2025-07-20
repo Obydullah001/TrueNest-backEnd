@@ -453,6 +453,26 @@ app.patch('/offers/:id', async (req, res) => {
   res.send(result);
 });
 
+app.patch('/offers/reject-others', async (req, res) => {
+  const { propertyId, excludeId } = req.body;
+
+  if (!propertyId || !excludeId) {
+    return res.status(400).json({ error: 'Missing propertyId or excludeId' });
+  }
+
+  const result = await offersCollection.updateMany(
+    {
+      propertyId,
+      _id: { $ne: new ObjectId(excludeId) },
+      status: 'pending'
+    },
+    { $set: { status: 'rejected' } }
+  );
+
+  res.json(result);
+});
+
+
 //update id when transaction is bought
 app.patch('/offers/payment/:id', async (req, res) => {
   try {
