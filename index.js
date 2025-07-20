@@ -264,7 +264,7 @@ app.get('/users/role/:email', async (req, res) => {
     //post reviews of users 
 app.post("/reviews", async (req, res) => {
   try {
-    const { propertyId, reviewerEmail, reviewerName, comment, rating } = req.body;
+    const { propertyId, reviewerEmail, reviewerName, comment, rating,  propertyTitle,agentName ,propertyImage } = req.body;
 
     if (
       !propertyId ||
@@ -292,6 +292,9 @@ app.post("/reviews", async (req, res) => {
       propertyId: propertyObjId,
       reviewerEmail,
       reviewerName,
+      propertyTitle,
+      propertyImage,
+      agentName,
       comment,
       rating,
       date: new Date(),
@@ -307,7 +310,7 @@ app.post("/reviews", async (req, res) => {
 });
 
 // get reviews of the property specifically
-app.get("/reviews/:propertyId", async (req, res) => {
+app.get("/reviews/property/:propertyId", async (req, res) => {
   try {
     const propertyId = req.params.propertyId;
 
@@ -328,21 +331,27 @@ app.get("/reviews/:propertyId", async (req, res) => {
 });
 
 // get reviews of the user based on Email 
-app.get("/reviews/:email", async (req, res) => {
+app.get("/reviews/user/:email", async (req, res) => {
   try {
     const email = req.params.email;
-
-    const userReviews = await db.collection("reviews")
-      .find({ reviewerEmail: email })
-      .sort({ createdAt: -1 }) // optional: latest first
-      .toArray();
-
-    res.json(userReviews);
+    const result = await reviewCollection.find({ reviewerEmail: email }).toArray();
+    res.send(result);
   } catch (error) {
-    console.error("Error fetching user reviews:", error);
-    res.status(500).json({ error: "Internal server error" });
+    res.status(500).send({ error: "Something went wrong" });
   }
 });
+
+// Delete Specific reviews 
+app.delete("/reviews/:id", async (req, res) => {
+  try {
+    const id = req.params.id;
+    const result = await reviewCollection.deleteOne({ _id: new ObjectId(id) });
+    res.send(result);
+  } catch (error) {
+    res.status(500).send({ error: "Delete failed" });
+  }
+});
+
 
 // wishList Related Apis
 app.post("/wishlist", async (req, res) => {
@@ -394,6 +403,7 @@ app.post("/offers", async (req, res) => {
       status: "pending", // default status
       createdAt: new Date(),
     });
+    
 
     res.send(result);
   } catch (error) {
@@ -401,6 +411,8 @@ app.post("/offers", async (req, res) => {
     res.status(500).send({ message: "Internal server error." });
   }
 });
+
+
 
 app.get('/offers/buyer/:email', async (req, res) => {
   try {
@@ -412,6 +424,17 @@ app.get('/offers/buyer/:email', async (req, res) => {
     res.status(500).json({ error: 'Internal Server Error' });
   }
 });
+
+app.get('/offers/agent/:email', async(req, res) => {
+  try{
+    const email = req.params.email;
+    const offers = await offersCollection.find({ agentEmail: email}).toArray();
+    res.send(offers);
+  }catch (err) {
+    console.error('Error fetching offers:', err);
+    res.status(500).json({ error: 'Internal Server Error' });
+  }
+})
 
 //update id when transaction is bought
 app.patch('/offers/payment/:id', async (req, res) => {
