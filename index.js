@@ -327,6 +327,23 @@ app.get("/reviews/:propertyId", async (req, res) => {
   }
 });
 
+// get reviews of the user based on Email 
+app.get("/reviews/:email", async (req, res) => {
+  try {
+    const email = req.params.email;
+
+    const userReviews = await db.collection("reviews")
+      .find({ reviewerEmail: email })
+      .sort({ createdAt: -1 }) // optional: latest first
+      .toArray();
+
+    res.json(userReviews);
+  } catch (error) {
+    console.error("Error fetching user reviews:", error);
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // wishList Related Apis
 app.post("/wishlist", async (req, res) => {
   try {
