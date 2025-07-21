@@ -1,7 +1,9 @@
 const express = require("express");
 const cors = require("cors");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
+const { default: Stripe } = require("stripe");
 require("dotenv").config();
+const stripe = Stripe(process.env.PAYMENT_GATEWAY_KEY);
 
 const app = express();
 const port = process.env.PORT || 5000;
@@ -436,41 +438,95 @@ app.get('/offers/agent/:email', async(req, res) => {
   }
 })
 
-// Update single offer status (accept or reject)
-app.patch('/offers/:id', async (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
+  // PATCH: Accept or reject a single offer
+    app.patch('/offers/:id', async (req, res) => {
+      try {
+        const { id } = req.params;
+        const { status, propertyId } = req.body;
 
-  if (!['accepted', 'rejected'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid status' });
+        if (!['accepted', 'rejected'].includes(status)) {
+          return res.status(400).json({ error: 'Invalid status' });
+        }
+
+        // Update only the selected offer
+        const result = await offersCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { status } }
+        );
+
+        // Only if accepted, reject all other offers for the same property
+        if (status === 'accepted' && propertyId) {
+          await offersCollection.updateMany(
+            {
+              propertyId: propertyId,
+              _id: { $ne: new ObjectId(id) },
+              status: 'pending'
+            },
+            {
+              $set: { status: 'rejected' }
+            }
+          );
+        }
+
+        res.send(result);
+      } catch (err) {
+        console.error('Error updating offer status:', err);
+        res.status(500).json({ error: 'Internal Server Error' });
+      }
+    });
+
+    app.get('/offers', async (req, res)=>{
+      const result = await offersCollection.find().toArray();
+      res.send(result)
+    })
+
+
+    // PATCH: Reject all other offers for the same property
+    // app.patch('/offers/reject-others', async (req, res) => {
+    //   try {
+    //     const { propertyId, excludeId } = req.body;
+    //     console.log(req.body, 'gdggd');
+        
+
+    //     if (!propertyId || !excludeId) {
+    //       return res.status(400).json({ message: 'Missing propertyId or excludeId' });
+    //     }
+
+    //     // propertyId is a string, excludeId is an ObjectId
+    //     const result = await offersCollection.updateMany(
+    //       {
+    //         propertyId: propertyId, // string match
+    //         _id: { $ne: new ObjectId(excludeId) },
+    //         status: 'pending'
+    //       },
+    //       {
+    //         $set: { status: 'rejected' }
+    //       }
+    //     );
+
+    //     res.send(result);
+    //   } catch (error) {
+    //     console.error('Error rejecting other offers:', error);
+    //     res.status(500).json({ message: 'Internal server error' });
+    //   }
+    // });
+
+// get id based on id 
+app.get('/offers/payment/:id', async (req, res) => {
+  try {
+    const id = req.params.id;
+    const offer = await offersCollection.findOne({ _id: new ObjectId(id) });
+
+    if (!offer) {
+      return res.status(404).json({ error: 'Offer not found' });
+    }
+
+    res.json(offer);
+  } catch (err) {
+    res.status(500).json({ error: 'Server error' });
   }
-
-  const result = await offersCollection.updateOne(
-    { _id: new ObjectId(id) },
-    { $set: { status } }
-  );
-
-  res.send(result);
 });
 
-app.patch('/offers/reject-others', async (req, res) => {
-  const { propertyId, excludeId } = req.body;
-
-  if (!propertyId || !excludeId) {
-    return res.status(400).json({ error: 'Missing propertyId or excludeId' });
-  }
-
-  const result = await offersCollection.updateMany(
-    {
-      propertyId,
-      _id: { $ne: new ObjectId(excludeId) },
-      status: 'pending'
-    },
-    { $set: { status: 'rejected' } }
-  );
-
-  res.json(result);
-});
 
 
 //update id when transaction is bought
@@ -488,6 +544,25 @@ app.patch('/offers/payment/:id', async (req, res) => {
   } catch (err) {
     console.error('Error updating payment:', err);
     res.status(500).json({ error: 'Internal Server Error' });
+  }
+});
+
+app.post("/create-payment-intent", async (req, res) => {
+  const { amount } = req.body;
+
+  try {
+    const paymentIntent = await stripe.paymentIntents.create({
+      amount: amount * 100, // Stripe expects amount in cents
+      currency: "usd",
+      payment_method_types: ["card"],
+    });
+
+    res.send({
+      clientSecret: paymentIntent.client_secret,
+    });
+  } catch (err) {
+    console.error("Error creating payment intent:", err);
+    res.status(500).send({ error: "Failed to create payment intent" });
   }
 });
 
