@@ -566,7 +566,17 @@ app.post("/create-payment-intent", async (req, res) => {
   }
 });
 
+// create an api for sold properties
+app.get('/sold-properties/:agentEmail', async (req, res) => {
+  const {agentEmail}= req.params;
+  const soldOffices = await offersCollection.find({
+    agentEmail ,
+    status: 'bought',
+  }).toArray();
+  res.send(soldOffices)
+})
 
+t
 
 
 
