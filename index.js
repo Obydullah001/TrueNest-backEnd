@@ -17,9 +17,12 @@ app.use(cors());
 app.use(express.json());
 
 
+// const decodedKey = Buffer.from(process.env.FB_SERVICE_KEY, 'base64').toString('utf-8');
+// const serviceAccount = JSON.parse(decodedKey);
+
 const verifyJWT = (req, res, next) => {
   const authHeader = req.headers.authorization;
-  console.log("Auth Header:", authHeader);
+  // console.log("Auth Header:", authHeader);
   if (!authHeader?.startsWith("Bearer ")) {
     return res.status(401).send({ error: "Unauthorized" });
   }
@@ -31,6 +34,16 @@ const verifyJWT = (req, res, next) => {
     next();
   });
 };
+
+if (!admin.apps.length) {
+  admin.initializeApp({
+    credential: admin.credential.cert({
+      projectId: process.env.FB_PROJECT_ID,
+      clientEmail: process.env.FB_CLIENT_EMAIL,
+      privateKey: process.env.FB_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+    }),
+  });
+}
 
 
 
@@ -48,7 +61,7 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    await client.connect();
+    // await client.connect();
     const db = client.db("propertyDB");
     const propertyCollection = db.collection("properties");
     const usersCollection = db.collection("users");
@@ -296,6 +309,38 @@ const blockFraud = async (req, res, next) => {
       }
     });
 
+
+    // delete a user from firebase 
+app.post('/firebase/deleteUser', verifyJWT, verifyAdmin, async (req, res) => {
+  try {
+    const { uid, email } = req.body;
+    let resolvedUid = uid;
+
+    if (!resolvedUid && email) {
+      try {
+        const fbUser = await admin.auth().getUserByEmail(email);
+        resolvedUid = fbUser.uid;
+      } catch (e) {
+        if (e?.code === 'auth/user-not-found') {
+          // Nothing to delete; treat as success
+          return res.json({ success: true, note: 'Firebase user not found' });
+        }
+        throw e;
+      }
+    }
+
+    if (!resolvedUid) {
+      return res.status(400).json({ error: "uid or email required" });
+    }
+
+    await admin.auth().deleteUser(resolvedUid);
+    res.json({ success: true });
+  } catch (err) {
+    console.error("Firebase deleteUser error:", err);
+    res.status(500).json({ error: "Failed to delete Firebase user" });
+  }
+});
+
     // Create or update user
     app.post("/users", async (req, res) => {
       try {
@@ -412,7 +457,7 @@ app.patch("/users/fraud/:email", verifyJWT, verifyAdmin, async (req, res) => {
  // Example: routes/properties.js
 app.delete('/properties/user-by-email/:email',verifyJWT, verifyAdmin, async (req, res) => {
   const email = req.params.email;
-  console.log(email);
+  // console.log(email);
   try {
     const result = await propertyCollection.deleteMany({ agentEmail: email });
     res.send(result);
@@ -663,7 +708,7 @@ app.get("/reviews/public/latest", async (req, res) => {
       }
     });
 
-    app.get("/offers/buyer/:email",verifyJWT,verifyAgent, async (req, res) => {
+    app.get("/offers/buyer/:email",verifyJWT, async (req, res) => {
       try {
         const email = req.params.email;
         const offers = await offersCollection
@@ -730,6 +775,22 @@ app.get("/reviews/public/latest", async (req, res) => {
       const result = await offersCollection.find().toArray();
       res.send(result);
     });
+
+        app.get("/offers/payment/:id",verifyJWT, async (req, res) => {
+      try {
+        const id = req.params.id;
+        const offer = await offersCollection.findOne({ _id: new ObjectId(id) });
+
+        if (!offer) {
+          return res.status(404).json({ error: "Offer not found" });
+        }
+
+        res.json(offer);
+      } catch (err) {
+        res.status(500).json({ error: "Server error" });
+      }
+    });
+
     app.get("/offers/:propertyId", async (req, res) => {
       try {
         const propertyId = req.params.propertyId;
@@ -907,8 +968,8 @@ app.get("/advertisements/public", async (req, res) => {
     });
 
     // Ping MongoDB
-    await client.db("admin").command({ ping: 1 });
-    console.log("pinged your deployment , ✅ Connected to MongoDB!");
+    // await client.db("admin").command({ ping: 1 });
+    // console.log("pinged your deployment , ✅ Connected to MongoDB!");
   } finally {
     // Don't close client to keep server running
     // await client.close();
